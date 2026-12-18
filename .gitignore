@@ -1,0 +1,15 @@
+.build/
+.swiftpm/
+.DS_Store
+DerivedData/
+*.xcuserstate
+*.blend1
+output/
+*.reel
+*.reelback
+
+# Local renders and developer settings
+/tmp/
+.env
+.env.*
+*.xcuserdatad/
