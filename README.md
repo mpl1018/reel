@@ -10,20 +10,6 @@ With Reel, I can draw a box around the message and type “Slam the robot throug
 
 [Watch the full 30-second demo](https://raw.githubusercontent.com/mpl1018/reel/main/docs/reel-demo.mp4) · [Guía en español](docs/guide.es.md)
 
-## Three notes, one fight
-
-I used a screen recording from a Kapso tutorial. These are the three notes I sent together in Reel, with a request for an arcade-style fight.
-
-| Frame time | What I marked | What I typed |
-| --- | --- | --- |
-| 3.40 s | My webcam | Make a red ninja fox leap out of my webcam. |
-| 4.60 s | The space above the message | Bring in a blue robot from the left. Have them fight here. |
-| 7.30 s | The green message that says “I think it's broken” | Slam the robot through this message. Shatter it into pieces. |
-
-Reel recorded the times as I marked each frame. Astra inspected 12 frames and wrote an animation that Reel rendered as a transparent layer. The flying shards and a patch of matching wallpaper create the illusion that the message breaks. The original video stays intact.
-
-The demo recreates the cursor movements and typing in Reel's interface and skips the generation wait. The final shot is the edit I applied in Reel.
-
 ## Run it on your Mac
 
 Reel is a native SwiftUI and AVFoundation editor for macOS 15 or later. To build it from source, install Xcode 16.4 or later and its command line tools.
