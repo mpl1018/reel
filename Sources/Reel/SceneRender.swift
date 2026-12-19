@@ -141,7 +141,9 @@ enum SceneRender {
     }
     return count
   }
-  static func render(_ plan: ScenePlan, on cut: Cut, report: @escaping Report) async throws -> Cut {
+  static func render(_ plan: ScenePlan, on cut: Cut, draft: Bool = false, report: @escaping Report)
+    async throws -> Cut
+  {
     if !plan.parts.isEmpty { try validate(plan.parts) }
     guard let v = source(cut), v == plan.version, plan.motion.valid,
       let scene = Bundle.main.url(forResource: "v\(v)", withExtension: "blend"),
@@ -175,7 +177,12 @@ enum SceneRender {
     let progress = dir.appendingPathComponent("progress")
     await report(.phase(.rendering))
     await report(.frames(0, total, nil))
-    var last = try await reusePrefix(plan, on: cut, in: dir, report: report)
+    var last = 0
+    if draft {
+      try Data().write(to: dir.appendingPathComponent("draft"))
+    } else {
+      last = try await reusePrefix(plan, on: cut, in: dir, report: report)
+    }
     try await execute(
       blender,
       [

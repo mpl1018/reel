@@ -17,8 +17,10 @@ shade.light = 'STUDIO'
 shade.color_type = 'OBJECT'
 shade.show_specular_highlight = True
 scene.view_settings.view_transform = 'Standard'
-scene.render.resolution_x = w = job['width']
-scene.render.resolution_y = h = job['height']
+w = job['width']
+scene.render.resolution_x = job.get('renderWidth', w)
+h = job['height']
+scene.render.resolution_y = job.get('renderHeight', h)
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = 'RGBA'

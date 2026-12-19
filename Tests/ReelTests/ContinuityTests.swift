@@ -6,16 +6,20 @@ import XCTest
 final class ContinuityTests: XCTestCase {
   func testResultFilenames() {
     let folder = URL(fileURLWithPath: "/tmp/Video")
-    for (shortcut, result) in [("Volver.reelback", "Resultado.mp4"), ("Return.reelback", "Result.mp4")] {
-      XCTAssertEqual(Handoff.resultURL(for: folder.appendingPathComponent(shortcut)),
-                     folder.appendingPathComponent(result))
+    for (shortcut, result) in [
+      ("Volver.reelback", "Resultado.mp4"), ("Return.reelback", "Result.mp4"),
+    ] {
+      XCTAssertEqual(
+        Handoff.resultURL(for: folder.appendingPathComponent(shortcut)),
+        folder.appendingPathComponent(result))
     }
   }
 
   func testDesktopLink() throws {
     let path = URL(fileURLWithPath: "/tmp/Prueba de +, año & V3 #3")
     let question = "Web C++ & café #3? un 50% + imagen"
-    let link = try Handoff(request: question, includeNotes: false, launch: true).link(folder: path)
+    let link = try Handoff(request: question, launch: true, fullProject: false).link(
+      folder: path, session: path)
     let parts = try XCTUnwrap(URLComponents(url: link, resolvingAgainstBaseURL: false))
     XCTAssertEqual(parts.scheme, "codex")
     XCTAssertEqual(parts.host, "threads")
@@ -39,9 +43,12 @@ final class ContinuityTests: XCTestCase {
     var cut = ReelTests.fixture
     cut.notes[0].text = "No incluir"
     let p = Project(name: "Nombre de proyecto privado", cuts: [cut, cut], active: 1)
-    let handoff = Handoff(request: "", includeNotes: false, launch: false)
+    let handoff = Handoff(request: "", launch: false, fullProject: false)
     let dir = try await handoff.write(
       project: p, time: 1.75, notes: cut.notes, root: root, token: id)
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: dir.appendingPathComponent("Project.reel").path))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Media").path))
     let raw = try Data(contentsOf: dir.appendingPathComponent("Context.json"))
     let info = try JSONDecoder().decode(Handoff.Context.self, from: raw)
     XCTAssertEqual(info.cutsAtSeconds, [0, 3])
@@ -107,12 +114,17 @@ final class ContinuityTests: XCTestCase {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
-    let h = Handoff(request: "", includeNotes: false, launch: false)
     var p = Project(name: "Marea baja", cuts: [ReelTests.fixture])
-    XCTAssertEqual(try h.makeFolder(for: p, root: root).lastPathComponent, "Marea baja · V1")
-    XCTAssertEqual(try h.makeFolder(for: p, root: root).lastPathComponent, "Marea baja · V1 (2)")
+    XCTAssertEqual(
+      try Handoff.makeFolder(named: p.name + " · V1", root: root).lastPathComponent,
+      "Marea baja · V1")
+    XCTAssertEqual(
+      try Handoff.makeFolder(named: p.name + " · V1", root: root).lastPathComponent,
+      "Marea baja · V1 (2)")
     p.name = "../../Prueba/a:b"
-    XCTAssertEqual(try h.makeFolder(for: p, root: root).deletingLastPathComponent().path, root.path)
+    XCTAssertEqual(
+      try Handoff.makeFolder(named: p.name + " · V1", root: root).deletingLastPathComponent().path,
+      root.path)
   }
 
   @MainActor func testReturnPreviewDiscardApplyUndo() async throws {

@@ -30,6 +30,10 @@ let stroke = Color.white.opacity(0.095)
           "o")
         Button("Relink Media…") { studio.locateMedia() }.disabled(
           !studio.canOpenPalette || studio.project == nil)
+        if studio.hasWorkspace {
+          Button("Stop Updating ChatGPT Folder") { studio.disconnectWorkspace() }
+            .disabled(!studio.canOpenPalette)
+        }
         Button("Import…") { studio.importMedia() }.keyboardShortcut("i")
         Button(AppCommand.saveAs.rawValue) { AppCommand.saveAs.perform(in: studio) }
           .keyboardShortcut(

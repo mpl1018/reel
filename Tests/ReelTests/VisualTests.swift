@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 
 @testable import Reel
@@ -145,6 +146,40 @@ final class VisualTests: XCTestCase {
       try Suggestion(reply: "Partial", actions: [], artwork: art).validateCoverage(
         cut: c, notes: c.notes, notesOnly: true))
   }
+  @MainActor func testDraftApprovalRendersFullSizeWithoutAnotherRequest() async throws {
+    let old = UserDefaults.standard.object(forKey: "reelFastPreview")
+    defer { UserDefaults.standard.set(old, forKey: "reelFastPreview") }
+    UserDefaults.standard.set(true, forKey: "reelFastPreview")
+    let art = Artwork(title: "Mark", start: 0, end: 0.25, code: "ellipse(240,135,32,32,'#ffffff');")
+    let s = try await runRequest(
+      [
+        Suggestion(reply: "Inspect", actions: [], inspect: [0]),
+        Suggestion(reply: "Draw", actions: [], artwork: art),
+        Suggestion(reply: "OK", actions: [], approved: true),
+      ], prompt: "Add a dot")
+    let draft = try XCTUnwrap(s.proposal?.layers.first?.url, s.answer)
+    XCTAssertTrue(s.needsFinalRender)
+    let lo = try await Movie.assemble(Cut(clips: [Clip(url: draft, length: 0.25)]))
+    XCTAssertEqual(lo.sourceSize.width, 480)
+    s.compare(true)
+    await s.operation?.value
+    s.apply()
+    XCTAssertEqual(s.project?.cuts.count, 1)
+    s.compare(false)
+    await s.operation?.value
+    s.apply()
+    await s.operation?.value
+    let final = try XCTUnwrap(s.project?.cut.layers.first?.url, s.problem ?? "")
+    defer { Drawing.deleteTemp(final) }
+    XCTAssertFalse(s.needsFinalRender)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: draft.path))
+    XCTAssertNotEqual(final, draft)
+    let hi = try await Movie.assemble(Cut(clips: [Clip(url: final, length: 0.25)]))
+    XCTAssertEqual(hi.sourceSize.width, 960)
+    XCTAssertEqual(s.project?.cuts.count, 2)
+    XCTAssertTrue(VisualFixture.responses.isEmpty)
+  }
+
   func testNoHostAPIs() async throws {
     let art = Artwork(
       title: "Boundary", start: 0, end: 1,

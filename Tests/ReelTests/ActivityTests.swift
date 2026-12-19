@@ -17,9 +17,15 @@ private final class StreamFixture: URLProtocol {
     send(#"{"type":"response.in_progress"}"#)
     send(#"{"type":"response.output_text.delta","delta":"{\"reply\":\"Voy a silenciar"}"#)
     if request.value(forHTTPHeaderField: "Authorization") == "Bearer pause" { return }
-    send(
-      #"{"type":"response.output_text.delta","delta":" el plano\",\"actions\":[{\"kind\":\"mute\",\"a\":0,\"b\":0,\"target\":4,\"note\":2}]}"}"#
-    )
+    if request.value(forHTTPHeaderField: "Authorization") == "Bearer two-notes" {
+      send(
+        #"{"type":"response.output_text.delta","delta":" el plano\",\"actions\":[{\"kind\":\"mute\",\"a\":0,\"b\":0,\"target\":4,\"note\":2},{\"kind\":\"mute\",\"a\":0,\"b\":0,\"target\":1,\"note\":3}]}"}"#
+      )
+    } else {
+      send(
+        #"{"type":"response.output_text.delta","delta":" el plano\",\"actions\":[{\"kind\":\"mute\",\"a\":0,\"b\":0,\"target\":4,\"note\":2}]}"}"#
+      )
+    }
     if request.value(forHTTPHeaderField: "Authorization") != "Bearer truncated" {
       send(#"{"type":"response.completed","response":{"status":"completed"}}"#)
     }
@@ -155,5 +161,54 @@ final class ActivityTests: XCTestCase {
     XCTAssertNil(s.proposal)
     XCTAssertFalse(s.command.isEmpty)
     XCTAssertTrue(s.history.isEmpty)
+  }
+}
+
+extension ActivityTests {
+  @MainActor func testFrameNoteSaveAndSend() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [StreamFixture.self]
+    let session = URLSession(configuration: config)
+    let s = Studio(restore: false)
+    let cut = ReelTests.fixture
+    let original = cut.notes[1]
+    s.key = "two-notes"
+    s.movie = try await Movie.assemble(cut)
+    s.project = Project(name: "Notes", cuts: [cut])
+    s.excludedNotes = [cut.notes[0].id, original.id]
+    s.annotate(edit: original)
+    s.draft?.text = "  Look here  "
+    s.storeNote()
+    XCTAssertTrue(s.activity.isEmpty)
+    XCTAssertNil(s.draft)
+    XCTAssertEqual(s.selectedNotes.map(\.text), ["Look here"])
+    XCTAssertEqual(s.selectedNotes.first?.id, original.id)
+    s.annotate(CGRect(x: 0.1, y: 0.3, width: 0.25, height: 0.4))
+    s.draft?.text = " \n"
+    s.sendNote(session: session)
+    XCTAssertNotNil(s.draft)
+    XCTAssertTrue(s.activity.isEmpty)
+    s.draft?.text = "Mute this"
+    let note = try XCTUnwrap(s.draft)
+    s.sendNote(session: session)
+    XCTAssertNil(s.draft)
+    XCTAssertEqual(s.activity.first?.notes, [s.cut.notes[1], note])
+    XCTAssertEqual(s.cut.notes.count, 3)
+    await s.operation?.value
+    XCTAssertEqual(s.activity.first?.phase, .proposed, s.activity.first?.error ?? "")
+  }
+
+  func testNoteStaysInViewerAtEdgesAndZoom() {
+    let viewer = CGSize(width: 720, height: 460)
+    for x in [0.0, 0.45, 0.9] {
+      for y in [0.0, 0.45, 0.9] {
+        for zoom in [1.0, 1.5, 3.0] {
+          let rect = CGRect(x: x, y: y, width: 0.1, height: 0.1)
+          let panel = FrameNoteLayout(
+            rect: rect, video: CGSize(width: 720, height: 405), viewer: viewer, zoom: zoom)
+          XCTAssertTrue(CGRect(origin: .zero, size: viewer).contains(panel.frame))
+        }
+      }
+    }
   }
 }

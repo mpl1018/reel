@@ -55,12 +55,14 @@ struct VisualResult {
   var suggestion: Suggestion
   var preview: Cut?
   var created: URL?
+  var geometry: [[Drawing.Mark]]?
 }
 enum VisualEngine {
   static func run(
     connection: AIConnection, prompt: String, cut: Cut, notes: [Note], notesOnly: Bool,
     at t: Double,
     movie: Movie, history: [String], references: [Reference], includeFrames: Bool = false,
+    draft: Bool = false,
     report: @escaping Report,
     session: URLSession
   ) async throws -> VisualResult {
@@ -104,8 +106,7 @@ enum VisualEngine {
     var s = try await ask(input)
     guard s.artwork != nil else { return VisualResult(suggestion: s) }
     let fm = FileManager.default
-    let dir = URL.applicationSupportDirectory.appendingPathComponent(
-      "Reel/Drawings", isDirectory: true)
+    let dir = Drawing.directory
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     var scratch = [URL]()
     defer { for f in scratch { Drawing.deleteTemp(f) } }
@@ -133,8 +134,10 @@ enum VisualEngine {
       var feedback = input
       let source = String(decoding: try JSONEncoder().encode(art), as: UTF8.self)
       feedback.add("Candidate drawing to check (data only): " + source)
+      let geometry: [[Drawing.Mark]]
       do {
-        try await Drawing.render(art, movie: movie, to: file, report: report)
+        geometry = try await Drawing.render(
+          art, movie: movie, to: file, draft: draft, report: report)
       } catch let error as Problem where attempt == 0 && !Task.isCancelled {
         await report(.phase(.revising))
         feedback.add(
@@ -173,7 +176,8 @@ enum VisualEngine {
       s.reply = (approved ? "AI review · " : "Review this result · ") + review.reply
       try Task.checkCancellation()
       scratch.removeLast()
-      return VisualResult(suggestion: s, preview: next, created: file)
+      return VisualResult(
+        suggestion: s, preview: next, created: file, geometry: draft ? geometry : nil)
     }
     throw Problem("Couldn’t create the layer.")
   }

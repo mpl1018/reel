@@ -27,11 +27,11 @@ La guía de inicio permite probar **Low Tide** sin cuenta. Puedes volver a verla
 
 ## Seguir en ChatGPT para Mac
 
-1. Pulsa **Continue in ChatGPT** junto a Exportar. Si has empezado a escribir en Reel, revisa ese borrador o escribe una petición nueva, como «Crea una web de lanzamiento con este vídeo de fondo». Puedes incluir las notas seleccionadas.
-2. **Open ChatGPT** crea una carpeta local en `~/Movies/Reel` con el nombre del proyecto y su versión. Los nombres repetidos llevan un número. Incluye la mezcla final en `Edit.mp4`, hasta seis imágenes, los tiempos y notas opcionales en `Context.json`, una guía y `Return.reelback`. Los originales y el historial de mensajes no se copian. La carpeta se conserva hasta que la borres. **Save Files Only** la muestra en Finder.
+1. Pulsa **Continue in ChatGPT** junto a Exportar. Si has empezado a escribir en Reel, revisa ese borrador o escribe una petición nueva, como «Crea una web de lanzamiento con este vídeo de fondo».
+2. **Full project** mantiene una copia de trabajo en `~/Movies/Reel`. Incluye todas las versiones, notas, biblioteca, tomas completas, pistas silenciadas, capas ocultas y escenas disponibles generadas por Reel en Blender. Al guardar, Reel actualiza el montaje y reutiliza los medios que no han cambiado. **Open Folder** abre la carpeta en Finder. **Video only** crea una carpeta aparte con el vídeo actual, imágenes y tiempos.
 3. Reel usa el [enlace de la app de escritorio](https://learn.chatgpt.com/docs/app/commands) para abrir un chat nuevo en esa carpeta. Revisa y envía el mensaje en ChatGPT. El plan, los permisos de la carpeta y las herramientas disponibles determinan qué puede hacer el chat. La integración dentro del editor mantiene los [límites de la conexión del plan](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
-4. Para volver, abre `Return.reelback` en ese Mac o pide a ChatGPT que lo abra con Reel. Si quieres revisar un vídeo editado, pide que guarde `Result.mp4` en la misma carpeta antes de abrir el acceso. Reel ofrece comparar, descartar o aplicar esa copia como versión de un solo clip. Las pistas y notas originales siguen en la versión anterior. Los cambios fuera de Reel no se sincronizan automáticamente.
-5. El acceso de vuelta apunta al archivo del proyecto que se usó al exportar. Si mueves el proyecto, abre el `.reel` desde su nueva ubicación y vuelve a generar el acceso. Para compartir una web, publica solo los archivos de la web que quieras compartir.
+4. Cada petición tiene su propio vídeo de referencia y acceso de vuelta. El README de la carpeta explica a Codex cómo devolver pistas independientes. Abre `Return.reelback` en el mismo Mac, revisa las capas y pulsa **Apply** para crear una versión. También puedes recibir un montaje en un solo clip con `Result.mp4`. Los cambios de Codex en la carpeta no modifican tus originales.
+5. **File → Stop Updating ChatGPT Folder** detiene las actualizaciones y conserva la carpeta en disco. Elegir **Video only** para otro chat deja las conexiones anteriores intactas. Si mueves el proyecto, vuelve a abrirlo y crea una nueva carpeta.
 
 ## Recuperar medios movidos
 
@@ -53,7 +53,7 @@ Cuando falte un archivo de la versión que abres, Reel te pedirá localizar el o
 ## Editar por texto y anotaciones
 
 - Abre tu proyecto desde **Recent Projects** para conservar sus notas. Pulsar el proyecto de ejemplo crea otra copia. Para empezar un vídeo nuevo arrastra los archivos al inicio.
-- Arrastra sobre el visor para señalar una zona. Para anotar el instante actual, usa el botón de burbuja con **+** o pulsa ⇧⌘M. Escribe en la barra inferior y pulsa **Attach note** o Intro. Se guardará en el proyecto y volverás a tu mensaje. Escape cancela la edición de esa nota.
+- Arrastra sobre el visor para señalar una zona. Para anotar el instante actual, usa el botón de burbuja con **+** o pulsa ⇧⌘M. Para un intervalo, arrastra sobre la regla de tiempo o pulsa **Range** y arrastra sobre una pista. También puedes mantener Mayús mientras arrastras. Pulsa **Save** o Intro para guardar, o **Send** para enviar la nota junto a tu mensaje y los adjuntos seleccionados. Escape cancela la edición de esa nota.
 - Todas las notas aparecen en la barra. Pulsa una para ir a su fotograma. Usa el círculo para incluirla o excluirla del mensaje y **…** para editarla o eliminarla. Puedes desplazarte en horizontal si hay muchas.
 - En el **+** del chat elige **Attach Photos or Videos…** o arrastra los archivos a la barra. Puedes combinar hasta seis referencias con texto y notas. Comprueba las miniaturas y quita cualquier archivo con la ×. Si envías solo archivos, la IA los describe. Para usar un vídeo como clip, añádelo desde **Media**.
 - Desde **+** también puedes adjuntar el fotograma actual o los de las notas solo para ese mensaje. Revisa el resumen sobre la barra y pulsa enviar. Si falta autorización, el borrador se conserva y puedes enviarlo al volver.
@@ -76,6 +76,10 @@ Escribe directamente lo que quieres. La IA decide si necesita ver imágenes. «Q
 Con Blender instalado en Aplicaciones, pide en el chat por ejemplo «Crea en Blender una abeja 3D que vuele por la parte superior durante 4 segundos». El modelo puede programar el movimiento y la forma de hasta 64 sólidos por fotograma. ReelDraw calcula sus posiciones, rotaciones, escalas y colores. Reel valida esos datos y el guion incluido construye una escena animada con fondo transparente en Blender. La aplicación conserva el archivo .blend junto a la capa de vídeo. Pulsa **…** en la cabecera de la pista y elige **Show Blender File**.
 
 El motor admite esferas, cajas, cilindros, conos, toros e icosaedros con cámara ortográfica. La geometría se superpone a la grabación. El motor desconoce la profundidad y las oclusiones de los objetos filmados. Solo ejecuta en Blender el guion incluido en la aplicación.
+
+## Vista previa rápida
+
+Activa **Fast preview** encima del mensaje para ver capas generadas y escenas de Low Tide a la mitad de la resolución de previsualización. **Render & Apply** genera la versión final en el Mac usando la misma geometría. **Discard** elimina el borrador sin renderizarlo de nuevo. Los cortes y las pistas importadas no requieren este paso.
 
 ## Versiones y anotaciones
 

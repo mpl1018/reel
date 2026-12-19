@@ -17,6 +17,7 @@ import UniformTypeIdentifiers
   @Published var exportProgress: Float?
   var pendingExport: ExportOptions?
   var pendingHandoff: Handoff?
+  var workspaceUpdates = [URL: Task<Void, Never>]()
   @Published var exportOptions = ExportOptions()
   private var editableScene = false
   @Published var annotating = false
@@ -66,7 +67,18 @@ import UniformTypeIdentifiers
       + (editableScene ? " · 3D scene" : "")
   }
   @Published var includeFrames = false
+  @Published var fastPreview = UserDefaults.standard.bool(forKey: "reelFastPreview") {
+    didSet { UserDefaults.standard.set(fastPreview, forKey: "reelFastPreview") }
+  }
+  private enum FinalRender {
+    case drawing([[Drawing.Mark]])
+    case scene(ScenePlan)
+  }
+  private var finalRender: FinalRender?
+  var needsFinalRender: Bool { finalRender != nil }
+  private var pendingScene: URL?
   private var pendingDrawing: URL?
+  private var pendingTracks: URL?
   private var reviewingReturn = false
   var pendingCommand: AppCommand?
   var canOpenPalette: Bool {
@@ -244,8 +256,40 @@ import UniformTypeIdentifiers
       try JSONEncoder().encode(project).write(to: path, options: .atomic)
       url = path
       rememberProject(path, name: project.name)
+      syncWorkspace(project, at: path)
     } catch { problem = "Couldn’t save the project. " + error.localizedDescription }
   }
+  var hasWorkspace: Bool {
+    guard let url, let project else { return false }
+    return SharedWorkspace.existing(for: url, project: project) != nil
+  }
+
+  func disconnectWorkspace() {
+    guard let url, let project else { return }
+    workspaceUpdates.removeValue(forKey: url)?.cancel()
+    SharedWorkspace.disconnect(url, project: project)
+    objectWillChange.send()
+  }
+
+  private func syncWorkspace(_ project: Project, at path: URL) {
+    guard let workspace = SharedWorkspace.existing(for: path, project: project) else { return }
+    let previous = workspaceUpdates[path]
+    previous?.cancel()
+    workspaceUpdates[path] = Task { [weak self] in
+      defer { if !Task.isCancelled { self?.workspaceUpdates[path] = nil } }
+      await previous?.value
+      do {
+        try Task.checkCancellation()
+        try await workspace.refresh(project)
+      } catch {
+        if !Task.isCancelled, self?.url == path {
+          self?.problem =
+            "Project saved, but the ChatGPT folder didn’t update. " + error.localizedDescription
+        }
+      }
+    }
+  }
+
   private func rememberProject(_ path: URL, name: String) {
     UserDefaults.standard.set(name, forKey: "projectName:" + path.path)
     let paths = [path.path] + recents.filter { $0 != path }.map(\.path)
@@ -279,7 +323,12 @@ import UniformTypeIdentifiers
         p.name.replacingOccurrences(of: "/", with: "-") + "-" + UUID().uuidString.prefix(6)
           + ".reel")
     setMovie(m, cut: p.cut)
-    if let path { rememberProject(path, name: p.name) } else { save() }
+    if let path {
+      rememberProject(path, name: p.name)
+      syncWorkspace(p, at: path)
+    } else {
+      save()
+    }
   }
   func showSample() {
     guard canEdit else { return }
@@ -316,6 +365,20 @@ import UniformTypeIdentifiers
   func reviewReturn(_ result: URL) async throws {
     let folder = Self.documents.deletingLastPathComponent().appendingPathComponent(
       "Imports", isDirectory: true)
+    if result.lastPathComponent == "Tracks.json" {
+      let (next, dir) = try await Handoff.importTracks(result, onto: cut, root: folder)
+      do {
+        try await previewNow(next, title: "Tracks from Codex", start: time)
+        pendingTracks = dir
+        reviewingReturn = true
+        tracksOpen = true
+        answer = "Preview the returned tracks. Apply to save them in a new version."
+      } catch {
+        try? FileManager.default.removeItem(at: dir)
+        throw error
+      }
+      return
+    }
     let clip = try await Handoff.copyResult(result, into: folder)
     do {
       try Task.checkCancellation()
@@ -467,6 +530,13 @@ import UniformTypeIdentifiers
     draft = nil
     save()
   }
+  func sendNote(session: URLSession = OpenAITransport.shared) {
+    guard draft != nil else { return }
+    storeNote()
+    // An empty draft stays open. Never send the other attachments on their own.
+    guard draft == nil else { return }
+    submit(session: session)
+  }
   func removeNote(_ id: UUID) {
     guard canEdit else { return }
     project?.cut.handledNotes?.removeAll { $0 == id }
@@ -501,8 +571,7 @@ import UniformTypeIdentifiers
           activity[0].update(.phase(.discarded))
           history = []
         }
-        if let pendingDrawing { Drawing.deleteTemp(pendingDrawing) }
-        pendingDrawing = nil
+        discardTemporaryMedia()
         reviewingReturn = false
         proposal = nil
         showingOriginal = false
@@ -510,8 +579,67 @@ import UniformTypeIdentifiers
       }
     }
   }
+  private func discardTemporaryMedia() {
+    if let pendingDrawing { Drawing.deleteTemp(pendingDrawing) }
+    if let pendingTracks { try? FileManager.default.removeItem(at: pendingTracks) }
+    pendingTracks = nil
+    if let pendingScene { try? FileManager.default.removeItem(at: pendingScene) }
+    pendingDrawing = nil
+    pendingScene = nil
+    finalRender = nil
+  }
+
   func apply() {
-    guard var c = proposal, !showingOriginal, !busy else { return }
+    guard let c = proposal, !showingOriginal, !busy else { return }
+    guard let finalRender else {
+      accept(c)
+      return
+    }
+    guard let original = project?.cut, let movie else { return }
+    pause()
+    run("Rendering at full quality") { [self] in
+      let progress: Report = { [weak self] update in
+        if case .frames(let count, let total, _) = update, total > 0 {
+          self?.exportProgress = Float(count) / Float(total)
+        }
+      }
+      defer { exportProgress = nil }
+      var full = c
+      var file: URL?
+      var folder: URL?
+      var complete = false
+      defer {
+        if !complete {
+          if let file { Drawing.deleteTemp(file) }
+          if let folder { try? FileManager.default.removeItem(at: folder) }
+        }
+      }
+      switch finalRender {
+      case .drawing(let geometry):
+        guard let draft = pendingDrawing,
+          let index = c.layers.firstIndex(where: { $0.url == draft }),
+          let art = c.layers[index].artwork
+        else { throw Problem("Draft layer missing.") }
+        let target = draft.deletingLastPathComponent().appendingPathComponent(
+          UUID().uuidString + ".mov")
+        file = target
+        try await Drawing.render(art, movie: movie, to: target, cached: geometry, report: progress)
+        full.layers[index].url = target
+      case .scene(let plan):
+        full = try await SceneRender.render(plan, on: original, report: progress)
+        folder = full.clips.first?.url.deletingLastPathComponent()
+      }
+      let finalMovie = try await Movie.assemble(full)
+      try Task.checkCancellation()
+      setMovie(finalMovie, cut: full, at: time)
+      discardTemporaryMedia()
+      accept(full)
+      complete = true
+    }
+  }
+
+  private func accept(_ proposed: Cut) {
+    var c = proposed
     if let job = activity.first, job.phase == .proposed {
       let sent = Set(job.notes.map(\.id))
       let handled = sent.union(c.handledNotes ?? [])
@@ -520,12 +648,15 @@ import UniformTypeIdentifiers
       activity[0].update(.phase(.applied))
     }
     append(c)
+    pendingTracks = nil
+    pendingScene = nil
     pendingDrawing = nil
     proposal = nil
     answer = ""
     if reviewingReturn {
       history = []
-      excludedNotes = []
+      excludedNotes.formIntersection(c.notes.map(\.id))
+      excludedNotes.formUnion(c.handledNotes ?? [])
       reviewingReturn = false
     } else {
       command = ""
@@ -553,10 +684,11 @@ import UniformTypeIdentifiers
     let c = cut
     let t = time
     let notes = selectedNotes
+    let quick = fastPreview
     let frames = includeFrames
     let context = input.isEmpty ? [] : history
     let label =
-      notesOnly ? notes.map { clock($0.at) + "  " + $0.text }.joined(separator: " · ") : q
+      notesOnly ? notes.map { $0.timeLabel + "  " + $0.text }.joined(separator: " · ") : q
     let request = EditRequest(
       prompt: label, model: aiName, notes: notes, version: (project?.active ?? 0) + 1,
       files: attachments.map { $0.name + " · " + $0.label })
@@ -575,6 +707,7 @@ import UniformTypeIdentifiers
         let output = try await VisualEngine.run(
           connection: connection, prompt: q, cut: c, notes: notes, notesOnly: notesOnly, at: t,
           movie: movie, history: context, references: attachments, includeFrames: frames,
+          draft: quick,
           report: report, session: session)
         let suggestion = output.suggestion
         defer {
@@ -591,11 +724,16 @@ import UniformTypeIdentifiers
           report(.phase(.previewing))
           try await previewNow(next, title: art.title, start: art.start)
           pendingDrawing = output.created
+          if let geometry = output.geometry { finalRender = .drawing(geometry) }
           tracksOpen = true
         } else if let plan {
-          let rendered = try await SceneRender.render(plan, on: c, report: report)
+          let rendered = try await SceneRender.render(plan, on: c, draft: quick, report: report)
+          let folder = rendered.clips[0].url.deletingLastPathComponent()
+          defer { if pendingScene != folder { try? FileManager.default.removeItem(at: folder) } }
           report(.phase(.previewing))
           try await previewNow(rendered, title: plan.title, start: plan.previewTime)
+          pendingScene = folder
+          if quick { finalRender = .scene(plan) }
         } else if !suggestion.actions.isEmpty {
           let next = try suggestion.result(from: c, at: t)
           guard next != c else { throw Problem("Your timeline already includes this edit.") }

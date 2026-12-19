@@ -18,7 +18,7 @@ struct Editor: View {
           }.frame(maxWidth: .infinity, maxHeight: .infinity).background(
             surface, in: .rect(cornerRadius: 10))
         } else {
-          Stage().scaleEffect(viewerScale).clipped().clipShape(.rect(cornerRadius: 10))
+          Stage(zoom: viewerScale).clipShape(.rect(cornerRadius: 10))
         }
 
       }.padding(.horizontal, 18)
@@ -164,6 +164,7 @@ struct Player: NSViewRepresentable {
 }
 struct Stage: View {
   @EnvironmentObject var s: Studio
+  let zoom: CGFloat
   @State var drawing: CGRect?
   var body: some View {
     GeometryReader { geo in
@@ -192,6 +193,7 @@ struct Stage: View {
               x: min(x1, x2), y: min(y1, y2), width: abs(x1 - x2), height: abs(y1 - y2))
           }
         }.onEnded { v in
+          guard s.canEdit else { drawing = nil; return }
           if var r = drawing {
             if r.width < 0.015 || r.height < 0.015 {
               r = CGRect(
@@ -206,7 +208,15 @@ struct Stage: View {
           }
         }
       )
+      .scaleEffect(zoom)
       .position(x: geo.size.width / 2, y: geo.size.height / 2)
+      if let note = s.draft, let rect = note.rect {
+        let layout = FrameNoteLayout(
+          rect: rect, video: CGSize(width: w, height: h), viewer: geo.size, zoom: zoom)
+        FrameNote(note: note)
+          .frame(width: layout.frame.width)
+          .position(x: layout.frame.midX, y: layout.frame.midY)
+      }
     }.background(Color(white: 0.045), in: .rect(cornerRadius: 10))
       .overlay(alignment: .top) {
         if s.annotating {

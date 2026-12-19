@@ -34,7 +34,7 @@ struct GettingStarted: View {
       )
       step(
         "pencil.tip", "Point to what you want to change",
-        "Press A to mark an area. Attach one or more notes and send them together in chat. Connect ChatGPT to use your eligible plan."
+        "Draw a box on a frame or drag across the timeline ruler to mark a range. Send right away or Save to collect notes."
       )
       step(
         "eye", "Choose what to share",
@@ -42,7 +42,7 @@ struct GettingStarted: View {
       )
       step(
         "arrow.up.right", "Continue in ChatGPT",
-        "“Continue in ChatGPT” prepares the video with audio and opens a new chat on your Mac. Try asking for a website, then return to Reel."
+        "Open a working copy of the full project or just the current video. Review returned tracks before applying them."
       )
       Text(
         BlenderLayer.installed

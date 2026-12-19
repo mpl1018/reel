@@ -31,7 +31,7 @@ enum Review {
       function draw(){
         layer.replaceChildren()
         notes.forEach((n,i)=>{
-          const active=Math.abs(video.currentTime-n.at)<\(0.52/movie.fps)
+          const active=n.end!=null ? video.currentTime>=n.at && video.currentTime<n.end : Math.abs(video.currentTime-n.at)<\(0.52/movie.fps)
           list.children[i].classList.toggle('active',active)
           if(!active||!n.rect)return
           const [[x,y],[w,h]]=n.rect, el=document.createElement('div'), label=document.createElement('b')
@@ -41,7 +41,8 @@ enum Review {
       }
       notes.forEach((n,i)=>{
         const btn=document.createElement('button'),heading=document.createElement('small'),body=document.createElement('p')
-        heading.textContent=(i+1)+'   /   '+Math.floor(n.at/60)+':'+(n.at%60).toFixed(2).padStart(5,'0')
+        const stamp=t=>Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0')
+        heading.textContent=(i+1)+'   /   '+stamp(n.at)+(n.end!=null?' – '+stamp(n.end):'')
         body.textContent=n.text;btn.append(heading,body);list.append(btn)
         btn.onclick=()=>{video.pause();video.currentTime=n.at;draw()}
       })

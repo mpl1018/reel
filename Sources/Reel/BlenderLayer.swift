@@ -24,7 +24,7 @@ enum BlenderLayer {
       """
   }
   struct Job: Encodable {
-    let width: Int, height: Int
+    let width: Int, height: Int, renderWidth: Int, renderHeight: Int
     let fps: Double
     let frames: [[Drawing.Mark]]
   }
@@ -53,7 +53,8 @@ enum BlenderLayer {
     }
   }
   static func render(
-    _ list: [[Drawing.Mark]], size: CGSize, fps: Double, dir: URL, report: @escaping Report
+    _ list: [[Drawing.Mark]], size: CGSize, output: CGSize, fps: Double, dir: URL,
+    report: @escaping Report
   ) async throws {
     guard installed, let driver else {
       throw Problem("Install Blender in Applications to create 3D layers.")
@@ -61,7 +62,9 @@ enum BlenderLayer {
     try validate(list, size: size)
     try FileManager.default.createDirectory(
       at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    let job = Job(width: Int(size.width), height: Int(size.height), fps: fps, frames: list)
+    let job = Job(
+      width: Int(size.width), height: Int(size.height),
+      renderWidth: Int(output.width), renderHeight: Int(output.height), fps: fps, frames: list)
     try JSONEncoder().encode(job).write(to: dir.appendingPathComponent("geometry.json"))
     await report(.phase(.rendering))
     await report(.frames(0, list.count, nil))

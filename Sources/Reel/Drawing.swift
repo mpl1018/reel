@@ -19,6 +19,9 @@ struct Artwork: Codable, Equatable {
 }
 
 enum Drawing {
+  static let directory = URL.applicationSupportDirectory.appendingPathComponent(
+    "Reel/Drawings", isDirectory: true)
+
   struct Mark: Codable {
     let kind: String
     let points: [Double]
@@ -157,20 +160,38 @@ enum Drawing {
       at: file.deletingPathExtension().appendingPathExtension("blend"))
   }
 
-  static func render(_ art: Artwork, movie: Movie, to url: URL, report: @escaping Report)
-    async throws
+  @discardableResult
+  static func render(
+    _ art: Artwork, movie: Movie, to url: URL, draft: Bool = false,
+    cached: [[Mark]]? = nil, report: @escaping Report
+  )
+    async throws -> [[Mark]]
   {
-    let size = movie.video.renderSize
+    let canvas = movie.video.renderSize
+    // Keep the program's coordinate system fixed, even for absolute pixel positions.
+    let fullSize = ExportOptions.fit(movie.sourceSize, limit: 3840)
+    let size =
+      draft
+      ? CGSize(
+        width: max(2, floor(canvas.width / 4) * 2),
+        height: max(2, floor(canvas.height / 4) * 2)) : fullSize
     let fps = min(30, max(1, movie.fps))
     let count = Int(ceil((art.end - art.start) * fps - 0.000001))
     await report(.phase(.computing))
-    let list = try await compute(art, size: size, fps: fps, count: count)
+    let list: [[Mark]]
+    if let cached {
+      guard cached.count == count else { throw Problem("Preview timing changed.") }
+      list = cached
+    } else {
+      list = try await compute(art, size: canvas, fps: fps, count: count)
+    }
     try Task.checkCancellation()
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let use3D = art.renderer == "blender"
     defer { if use3D { try? FileManager.default.removeItem(at: folder) } }
     if use3D {
-      try await BlenderLayer.render(list, size: size, fps: fps, dir: folder, report: report)
+      try await BlenderLayer.render(
+        list, size: canvas, output: size, fps: fps, dir: folder, report: report)
     } else {
       await report(.phase(.drawing))
     }
@@ -236,10 +257,10 @@ enum Drawing {
             ctx.draw(image, in: CGRect(origin: .zero, size: size))
           } else {
             ctx.translateBy(x: 0, y: size.height)
-            ctx.scaleBy(x: 1, y: -1)
+            ctx.scaleBy(x: size.width / canvas.width, y: -size.height / canvas.height)
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
-            for m in marks { try m.paint(ctx, limit: max(size.width, size.height)) }
+            for m in marks { try m.paint(ctx, limit: max(canvas.width, canvas.height)) }
           }
         }
         guard adaptor.append(b, withPresentationTime: seconds(Double(i) / fps)) else {
@@ -257,5 +278,6 @@ enum Drawing {
         at: folder.appendingPathComponent("scene.blend"),
         to: url.deletingPathExtension().appendingPathExtension("blend"))
     }
+    return list
   }
 }

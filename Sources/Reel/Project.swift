@@ -18,6 +18,19 @@ struct Clip: Codable, Equatable, Identifiable {
 struct Note: Codable, Equatable, Identifiable {
   var id = UUID()
   var at: Double
+  var end: Double?
+  var timeLabel: String { clock(at) + (end.map { " – " + clock($0) } ?? "") }
+  var timing: String { end.map { "range [\(at), \($0)) seconds" } ?? "seconds \(at)" }
+  static func range(_ from: Double, _ to: Double, duration: Double, fps: Double) -> Note? {
+    guard from.isFinite, to.isFinite, duration > 0, fps > 0 else { return nil }
+    func snap(_ t: Double) -> Double {
+      t >= duration ? duration : min(duration, max(0, (t * fps).rounded() / fps))
+    }
+    let a = snap(min(from, to))
+    let b = snap(max(from, to))
+    guard b - a > 0.0001 else { return nil }
+    return Note(at: a, end: b)
+  }
   var rect: CGRect?
   var text = ""
 }
@@ -87,6 +100,15 @@ struct Cut: Codable, Equatable, Identifiable {
       }
       clips = pieces
       notes = notes.compactMap { n in
+        if let end = n.end {
+          func mapTime(_ t: Double) -> Double {
+            keep ? min(b, max(a, t)) - a : t - min(b - a, max(0, t - a))
+          }
+          var x = n
+          x.at = mapTime(n.at)
+          x.end = mapTime(end)
+          return mapTime(end) > x.at + 0.00001 ? x : nil
+        }
         let inside = n.at >= a && n.at < b
         if inside != keep { return nil }
         var x = n
@@ -106,8 +128,10 @@ struct Cut: Codable, Equatable, Identifiable {
       let a = offset(i)
       let b = offset(i + 1)
       let factor = clips[i].speed / action.a
-      for j in notes.indices where notes[j].at > a {
-        notes[j].at += (min(notes[j].at, b) - a) * (factor - 1)
+      func retime(_ t: Double) -> Double { t + max(0, min(t, b) - a) * (factor - 1) }
+      for j in notes.indices {
+        notes[j].at = retime(notes[j].at)
+        notes[j].end = notes[j].end.map(retime)
       }
       clips[i].speed = action.a
     case .mute: clips[i].muted = true
@@ -122,11 +146,35 @@ struct Cut: Codable, Equatable, Identifiable {
       }
       gain = action.a
     case .reverseOrder:
-      for j in notes.indices {
-        let t = notes[j].at
-        let k = index(t)
-        notes[j].at = d - offset(k + 1) + (t - offset(k))
+      // A note crossing a cut can become several disjoint intervals.
+      var remapped = [Note]()
+      for note in notes {
+        guard let end = note.end else {
+          var n = note
+          let k = index(n.at)
+          n.at = d - offset(k + 1) + (n.at - offset(k))
+          remapped.append(n)
+          continue
+        }
+        var first = true
+        for k in clips.indices {
+          let start = offset(k)
+          let stop = offset(k + 1)
+          let lo = max(note.at, start)
+          let hi = min(end, stop)
+          if hi <= lo { continue }
+          var n = note
+          if !first {
+            n.id = UUID()
+            if handledNotes?.contains(note.id) == true { handledNotes?.append(n.id) }
+          }
+          first = false
+          n.at = d - stop + (lo - start)
+          n.end = d - stop + (hi - start)
+          remapped.append(n)
+        }
       }
+      notes = remapped
       clips.reverse()
     }
   }
@@ -164,7 +212,10 @@ struct Project: Codable {
               && ($0.span.map { $0 > 0 && $0 <= 864000 } ?? true)
               && (0.25...4).contains($0.playbackRate ?? 1)
           }
-          && c.notes.allSatisfy { $0.at >= 0 && $0.at <= c.duration + 0.001 }
+          && c.notes.allSatisfy { n in
+            n.at >= 0 && n.at <= c.duration + 0.001
+              && (n.end.map { $0 > n.at && $0 <= c.duration + 0.001 } ?? true)
+          }
       })
     else { throw Problem("Invalid project.") }
   }

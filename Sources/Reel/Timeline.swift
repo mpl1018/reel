@@ -11,6 +11,9 @@ struct Timeline: View {
   @EnvironmentObject var s: Studio
   @State private var scroll = ScrollPosition(edge: .leading)
   @State private var offset: CGFloat = 0
+  @State private var rangeTool = false
+  @State private var selectingRange = false
+  @State private var selectionRange: Note?
   @State private var dropping = false
 
   private var rows: [Lane] {
@@ -35,9 +38,19 @@ struct Timeline: View {
       ScrollView(.vertical, showsIndicators: h > 188) {
         HStack(alignment: .top, spacing: 7) {
           VStack(spacing: 3) {
-            Text("TRACKS").font(.system(size: 9, weight: .medium)).tracking(1).foregroundStyle(
-              .secondary
-            ).frame(height: 19)
+            Button {
+              rangeTool.toggle()
+            } label: {
+              Label("Range", systemImage: "selection.pin.in.out")
+                .font(.system(size: 11, weight: .medium)).frame(width: 74, height: 19)
+                .foregroundStyle(rangeTool ? accent : Color.secondary)
+                .background(
+                  rangeTool ? accent.opacity(0.13) : Color.clear,
+                  in: .rect(cornerRadius: 4))
+            }.buttonStyle(.plain)
+              .disabled(!s.canEdit || s.duration == 0)
+              .help("Drag across any track to write a range note. You can also Shift-drag.")
+              .accessibilityValue(rangeTool ? "On" : "Off")
             ForEach(list, id: \.self) { lane in
               header(lane).frame(width: 76, height: lane.height)
             }
@@ -45,6 +58,7 @@ struct Timeline: View {
           ScrollView(.horizontal, showsIndicators: false) {
             VStack(spacing: 3) {
               ruler(width, duration).frame(height: 19)
+                .help("Drag here to note a range, or Shift-drag on any track")
               ForEach(list, id: \.self) { lane in
                 content(lane, width, duration)
                   .frame(width: width, height: lane.height, alignment: .leading)
@@ -74,6 +88,10 @@ struct Timeline: View {
                 DragGesture(minimumDistance: 0).onChanged { v in
                   if !s.dragging {
                     s.pause()
+                    selectingRange =
+                      s.canEdit && s.duration > 0
+                      && (rangeTool || v.startLocation.y < 22
+                        || NSEvent.modifierFlags.contains(.shift))
                     var top = 22.0
                     s.selection = nil
                     let clicked = v.startLocation.x / width * duration
@@ -89,11 +107,33 @@ struct Timeline: View {
                     }
                     NSApp.keyWindow?.makeFirstResponder(nil)
                   }
+                  if selectingRange && abs(v.translation.width) > 3 {
+                    selectionRange = Note.range(
+                      v.startLocation.x / width * duration,
+                      v.location.x / width * duration, duration: duration, fps: s.rate)
+                  } else {
+                    selectionRange = nil
+                  }
                   s.dragging = true
                   s.seek(min(duration - 1 / s.rate, max(0, v.location.x / width * duration)))
-                }.onEnded { _ in s.dragging = false }
+                }.onEnded { _ in
+                  s.dragging = false
+                  if let range = selectionRange {
+                    s.selection = nil
+                    rangeTool = false
+                    s.annotate(edit: range)
+                  }
+                  selectingRange = false
+                  selectionRange = nil
+                }
               )
               .overlay(alignment: .topLeading) {
+                if let range = selectionRange ?? s.draft, let end = range.end {
+                  Rectangle().fill(accent.opacity(0.19))
+                    .overlay(Rectangle().strokeBorder(accent, lineWidth: 1.5))
+                    .frame(width: max(2, width * (end - range.at) / duration), height: h - 3)
+                    .offset(x: width * range.at / duration).allowsHitTesting(false)
+                }
                 ZStack(alignment: .top) {
                   Rectangle().fill(.white).frame(width: 1.5, height: h - 3)
                   RoundedRectangle(cornerRadius: 2).fill(.white).frame(width: 9, height: 8)
@@ -145,12 +185,18 @@ struct Timeline: View {
         context.stroke(path, with: .color(.white.opacity(0.25)), lineWidth: 1)
       }
       ForEach(s.cut.notes) { note in
-        Circle().fill(s.excludedNotes.contains(note.id) ? Color.gray : accent).frame(
-          width: 7, height: 7
-        )
-        .offset(x: width * note.at / duration - 3, y: 12)
+        noteMarker(note, scale: width / duration)
       }
     }
+  }
+
+  private func noteMarker(_ note: Note, scale: CGFloat) -> some View {
+    let length: CGFloat = note.end.map { CGFloat($0 - note.at) * scale } ?? 7
+    let x = CGFloat(note.at) * scale - (note.end == nil ? 3.0 : 0.0)
+    return Capsule().fill(s.excludedNotes.contains(note.id) ? Color.gray : accent)
+      .frame(width: max(3, length), height: note.end == nil ? 7 : 5)
+      .offset(x: x, y: 12)
+      .help(note.timeLabel + "  " + note.text)
   }
 
   private struct Segment {

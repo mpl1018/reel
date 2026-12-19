@@ -23,13 +23,16 @@ struct Composer: View {
         if let next = s.proposal {
           HStack(spacing: 12) {
             historyButton
-            Text(next.title).fontWeight(.medium).lineLimit(2)
+            Text((s.needsFinalRender ? "Draft · " : "") + next.title).fontWeight(.medium).lineLimit(
+              2)
             Spacer()
             Button(s.showingOriginal ? "Show edit" : "Show original") {
               s.compare(!s.showingOriginal)
             }
             Button("Discard") { s.compare(true, discard: true) }
-            Button("Apply") { s.apply() }.buttonStyle(.borderedProminent).disabled(
+            Button(s.needsFinalRender ? "Render & Apply" : "Apply") { s.apply() }.buttonStyle(
+              .borderedProminent
+            ).disabled(
               s.showingOriginal)
           }.disabled(s.busy).frame(height: 40)
         } else {
@@ -38,7 +41,11 @@ struct Composer: View {
             if !s.cut.notes.isEmpty || !s.references.isEmpty {
               attachments.padding(.top, 10).padding(.horizontal, 11)
             }
-            if let draft = s.draft { noteInput(draft) } else { messageInput }
+            if let draft = s.draft, draft.rect == nil {
+              noteInput(draft)
+            } else {
+              messageInput
+            }
           }
           .background(surface, in: .rect(cornerRadius: 14))
           .overlay(
@@ -84,6 +91,11 @@ struct Composer: View {
         Text(s.usingKey ? "Paid API" : "ChatGPT plan")
         if s.onPlan && !s.usingKey { Link("Manage usage", destination: Studio.usageURL) }
       }
+      Toggle("Fast preview", isOn: $s.fastPreview)
+        .toggleStyle(.checkbox).disabled(!s.canEdit)
+        .help(
+          "Preview generated graphics and Blender scenes at half resolution. Render at full quality on approval."
+        )
       Spacer(minLength: 4)
       ViewThatFits(in: .horizontal) {
         Text(s.contextLabel).fixedSize()
@@ -149,7 +161,7 @@ struct Composer: View {
       } label: {
         HStack(spacing: 5) {
           Text("\(number)").fontWeight(.semibold)
-          Text(clock(note.at)).monospacedDigit().foregroundStyle(.secondary)
+          Text(note.timeLabel).monospacedDigit().foregroundStyle(.secondary)
           if done { Text("Sent").fontWeight(.medium) }
           Text(note.text).lineLimit(1).frame(maxWidth: 135, alignment: .leading)
         }.opacity(included ? 1 : 0.48)
@@ -168,10 +180,10 @@ struct Composer: View {
 
   func noteInput(_ note: Note) -> some View {
     HStack(spacing: 10) {
-      Label(clock(note.at), systemImage: note.rect == nil ? "clock" : "viewfinder")
+      Label(note.timeLabel, systemImage: note.rect == nil ? "clock" : "viewfinder")
         .font(.caption).monospacedDigit().foregroundStyle(accent)
       TextField(
-        "Write a note for this frame…",
+        note.end == nil ? "Write a note for this frame…" : "What should change in this range?",
         text: Binding(get: { s.draft?.text ?? "" }, set: { s.draft?.text = $0 })
       )
       .focused($noting).textFieldStyle(.plain).font(.system(size: 14))
@@ -182,8 +194,12 @@ struct Composer: View {
         noting = true
       }
       Button("Cancel") { s.draft = nil }.buttonStyle(.plain).foregroundStyle(.secondary)
-      Button("Attach note") { s.storeNote() }.disabled(
-        note.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      Group {
+        Button("Save") { s.storeNote() }
+        Button("Send") { s.sendNote() }.keyboardShortcut(.return, modifiers: .command)
+          .buttonStyle(.borderedProminent)
+          .help("Send with the current message and selected attachments")
+      }.disabled(note.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }.padding(.leading, 14).padding(.trailing, 10).frame(height: 48)
   }
 
@@ -323,7 +339,7 @@ struct RequestHistory: View {
                 Text(job.files.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
               }
               ForEach(job.notes) { note in
-                Text(clock(note.at) + "   " + note.text).font(.caption).foregroundStyle(.secondary)
+                Text(note.timeLabel + "   " + note.text).font(.caption).foregroundStyle(.secondary)
               }
               if !job.reply.isEmpty { Text(job.reply) }
               if let error = job.error { Text(error).foregroundStyle(accent) }

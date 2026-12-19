@@ -76,6 +76,8 @@ scene.render.fps_base = 1
 scene.render.filepath = "//frames/"
 scene.render.image_settings.file_format = "PNG"
 scene.cycles.samples = 3
+if (folder / 'draft').exists():
+    scene.render.resolution_percentage = max(1, scene.render.resolution_percentage // 2)
 poses = []
 for f in frames:
     scene.frame_set(f)
