@@ -1,6 +1,8 @@
 # Reel
 
-Editor de vídeo para macOS 15 o posterior, escrito en SwiftUI y AVFoundation. Versión 0.10.
+Editor de vídeo para macOS 15 o posterior, escrito en SwiftUI y AVFoundation.
+
+[Descargar para Mac](https://marcopatino.dev/reel) · [Ver el ejemplo interactivo](https://marcopatino.dev/reel#internals) · [English guide](guide.md)
 
 ## Compilar
 
@@ -87,7 +89,7 @@ El motor admite esferas, cajas, cilindros, conos, toros e icosaedros con cámara
 
 ## Vista previa rápida
 
-Activa **Fast preview** encima del mensaje para ver capas generadas y escenas de Low Tide a la mitad de la resolución de previsualización. **Render & Apply** genera la versión final en el Mac usando la misma geometría. **Discard** elimina el borrador sin renderizarlo de nuevo. Los cortes y las pistas importadas no requieren este paso.
+Con Codex desactivado, activa **Fast preview** encima del mensaje para ver capas generadas y escenas de Low Tide a la mitad de la resolución de previsualización. **Render & Apply** genera la versión final en el Mac usando la misma geometría. **Discard** elimina el borrador sin renderizarlo de nuevo. Los cortes y las pistas importadas no requieren este paso.
 
 ## Versiones y anotaciones
 
