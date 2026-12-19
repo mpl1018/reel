@@ -25,13 +25,21 @@ La guía de inicio permite probar **Low Tide** sin cuenta. Puedes volver a verla
 3. Vuelve a Reel. Comprueba el modelo y pulsa **Got it**. Reel elige GPT-6.3 Astra si aparece en tu catálogo. Si no figura, elige otro modelo de la lista. **Manage usage** abre los límites del plan en ChatGPT.
 4. Si necesitas empezar otra vez, pulsa el nombre del modelo y elige **Sign out**. El navegador y Reel deben estar abiertos en el mismo Mac. Si caduca el proceso, vuelve a pulsar **Continue with ChatGPT**.
 
-## Seguir en ChatGPT para Mac
+## Un proyecto y un chat de Codex
 
-1. Pulsa **Continue in ChatGPT** junto a Exportar. Si has empezado a escribir en Reel, revisa ese borrador o escribe una petición nueva, como «Crea una web de lanzamiento con este vídeo de fondo».
-2. **Full project** mantiene una copia de trabajo en `~/Movies/Reel`. Incluye todas las versiones, notas, biblioteca, tomas completas, pistas silenciadas, capas ocultas y escenas disponibles generadas por Reel en Blender. Al guardar, Reel actualiza el montaje y reutiliza los medios que no han cambiado. **Open Folder** abre la carpeta en Finder. **Video only** crea una carpeta aparte con el vídeo actual, imágenes y tiempos.
-3. Reel usa el [enlace de la app de escritorio](https://learn.chatgpt.com/docs/app/commands) para abrir un chat nuevo en esa carpeta. Revisa y envía el mensaje en ChatGPT. El plan, los permisos de la carpeta y las herramientas disponibles determinan qué puede hacer el chat. La integración dentro del editor mantiene los [límites de la conexión del plan](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
-4. Cada petición tiene su propio vídeo de referencia y acceso de vuelta. El README de la carpeta explica a Codex cómo devolver pistas independientes. Abre `Return.reelback` en el mismo Mac, revisa las capas y pulsa **Apply** para crear una versión. También puedes recibir un montaje en un solo clip con `Result.mp4`. Los cambios de Codex en la carpeta no modifican tus originales.
-5. **File → Stop Updating ChatGPT Folder** detiene las actualizaciones y conserva la carpeta en disco. Elegir **Video only** para otro chat deja las conexiones anteriores intactas. Si mueves el proyecto, vuelve a abrirlo y crea una nueva carpeta.
+Con **Codex** activado, pulsa **Send** y después **Open in Codex** para seguir en el escritorio. También puedes empezar desde ese botón y enviar allí el primer mensaje. Espera a que termine cada petición antes de cambiar de aplicación. Reel recuerda el hilo al volver a abrir el proyecto. **Activity** muestra las peticiones de esta sesión de Reel. En el escritorio puedes consultar la conversación completa.
+
+Necesitas un CLI de Codex reciente, conectado con `codex login`, y la misma carpeta local de Codex en ambas aplicaciones. Reel activa Codex al detectar la sesión local y recuerda tu elección. Usa **Project files → New Chat** para empezar otra conversación con los mismos archivos.
+
+Reel mantiene una copia de trabajo en `~/Movies/Reel`. Al guardar actualiza el montaje, las versiones, las notas y la biblioteca. Codex tiene acceso a los medios completos, incluidas las partes recortadas, las capas ocultas, las pistas silenciadas, los adjuntos originales y las escenas de Blender disponibles. La selección indica sobre qué notas trabajar. El resto de notas también está en el proyecto. El CLI puede enviar contexto y resultados de comandos al modelo.
+
+Con Codex activo, importa una carpeta dedicada al proyecto para incluir sus archivos auxiliares. Al importar un vídeo también se recogen archivos del mismo nombre como `toma.blend` y `toma.srt`. Arrastra archivos al mensaje o usa **+ → Add Project Files…** para añadir otros recursos. Elige solo material de confianza que quieras compartir. Se omiten archivos ocultos, algunas credenciales y cachés. Un MP4 por sí solo no contiene los modelos.
+
+Abre **Project files → Show Project Folder** para acceder a la copia. Guarda en `Sources/` las escenas, scripts, texturas o fuentes que quieras reutilizar. Ambos clientes trabajan sobre la misma copia. Los cambios se mantienen separados de los originales externos. Las sesiones, adjuntos y renders se conservan en disco. **File → Disconnect Codex Folder** detiene las actualizaciones y conserva la carpeta.
+
+Para las ediciones de escritorio, el README explica cómo devolver las pistas mediante `Inbox/Tracks.json`. Cuando Reel está libre y tienes abierta la versión correspondiente, aparece una vista previa. Compara con **Show original** y elige **Apply** o **Discard**. En las peticiones desde Reel, la herramienta de Blender permite inspeccionar la escena, ajustar transformaciones y renderizar los fotogramas necesarios. Usa **Show Blender File** en la pista para ver la escena devuelta.
+
+Desde **Export → Share with ChatGPT…** puedes seguir exportando un vídeo con un acceso de vuelta. Elige **Video only** para compartir solo el vídeo, fotogramas de referencia y tiempos.
 
 ## Recuperar medios movidos
 
@@ -61,7 +69,7 @@ Cuando falte un archivo de la versión que abres, Reel te pedirá localizar el o
 - Reel espera la respuesta completa y valida las operaciones antes de mostrar la vista previa. Usa **Show original** para comparar. **Apply** crea una versión y **Discard** vuelve al corte anterior.
 - En **Export**, elige **Export Video…** para elegir resolución, formato (MP4 o MOV), fotogramas por segundo y códec (H.264 o HEVC). La ventana muestra las dimensiones reales antes de guardar. También puedes guardar una revisión HTML con el vídeo completo de esa versión y todas las notas. La selección de la barra solo filtra lo enviado a la IA.
 
-## Consulta automática del montaje
+## Consulta automática del montaje con Codex desactivado
 
 Escribe directamente lo que quieres. La IA decide si necesita ver imágenes. «Quita los últimos dos segundos» se puede resolver con la duración. Para «Coloca una corona sobre el abejorro» el modelo puede pedir los instantes que necesita y continuar en el mismo mensaje.
 
@@ -108,7 +116,7 @@ Activa **Fast preview** encima del mensaje para ver capas generadas y escenas de
 
 La sesión de ChatGPT usa el flujo oficial [OAuth con PKCE para aplicaciones de código abierto](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Reel verifica la respuesta, guarda la sesión en el llavero de macOS y permite renovarla o cerrarla. No accede a tus conversaciones de ChatGPT. Las peticiones se hacen a la API Responses con el modelo del catálogo de tu cuenta y la opción de almacenamiento desactivada.
 
-En cada envío se incluyen la instrucción, hasta cuatro mensajes anteriores de la sesión, la estructura y los tiempos del montaje y las notas seleccionadas. La IA puede solicitar hasta doce imágenes del montaje automáticamente. Desde **+** también puedes adjuntar el fotograma actual o uno por instante anotado, hasta doce. Cada foto adjunta se convierte a JPEG. Cada vídeo adjunto aporta hasta seis fotogramas con sus tiempos. La IA no recibe el audio ni el vídeo completo. Consulta los [límites del plan](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+Con Codex desactivado, en cada envío se incluyen la instrucción, hasta cuatro mensajes anteriores de la sesión, la estructura y los tiempos del montaje y las notas seleccionadas. La IA puede solicitar hasta doce imágenes del montaje automáticamente. Desde **+** también puedes adjuntar el fotograma actual o uno por instante anotado, hasta doce. Cada foto adjunta se convierte a JPEG. Cada vídeo adjunto aporta hasta seis fotogramas con sus tiempos. La IA no recibe el audio ni el vídeo completo. Consulta los [límites del plan](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 
 La alternativa de **Advanced options** utiliza una clave de API propia, que se conserva en memoria durante la sesión. Esa vía tiene facturación independiente. Reel nunca cambia automáticamente entre ambas.
 

@@ -17,6 +17,9 @@ import UniformTypeIdentifiers
   @Published var exportProgress: Float?
   var pendingExport: ExportOptions?
   var pendingHandoff: Handoff?
+  @Published var agentSources: AgentSources?
+  @Published var useAgent = false
+  var agentExecutable = CodexRunner.installed
   var workspaceUpdates = [URL: Task<Void, Never>]()
   @Published var exportOptions = ExportOptions()
   private var editableScene = false
@@ -228,6 +231,8 @@ import UniformTypeIdentifiers
     player.replaceCurrentItem(with: nil)
     movie = nil
     project = nil
+    agentSources = nil
+    useAgent = false
     selection = nil
     url = nil
     time = 0
@@ -254,6 +259,7 @@ import UniformTypeIdentifiers
       }
       try FileManager.default.createDirectory(at: Self.documents, withIntermediateDirectories: true)
       try JSONEncoder().encode(project).write(to: path, options: .atomic)
+      if path != url, let agentSources { try agentSources.store(path, project) }
       url = path
       rememberProject(path, name: project.name)
       syncWorkspace(project, at: path)
@@ -268,6 +274,7 @@ import UniformTypeIdentifiers
     guard let url, let project else { return }
     workspaceUpdates.removeValue(forKey: url)?.cancel()
     SharedWorkspace.disconnect(url, project: project)
+    useAgent = false
     objectWillChange.send()
   }
 
@@ -322,6 +329,11 @@ import UniformTypeIdentifiers
       ?? Self.documents.appendingPathComponent(
         p.name.replacingOccurrences(of: "/", with: "-") + "-" + UUID().uuidString.prefix(6)
           + ".reel")
+    agentSources = path.flatMap { AgentSources.load($0, p) }
+    let enabled = UserDefaults.standard.object(forKey: "reelUseCodex") as? Bool
+    useAgent =
+      agentExecutable != nil
+      && (enabled ?? (hasWorkspace || agentSources != nil || (!usingKey && CodexRunner.hasLogin)))
     setMovie(m, cut: p.cut)
     if let path {
       rememberProject(path, name: p.name)
@@ -368,7 +380,8 @@ import UniformTypeIdentifiers
     if result.lastPathComponent == "Tracks.json" {
       let (next, dir) = try await Handoff.importTracks(result, onto: cut, root: folder)
       do {
-        try await previewNow(next, title: "Tracks from Codex", start: time)
+        let first = next.layers.first { layer in !cut.layers.contains(layer) }
+        try await previewNow(next, title: "Tracks from Codex", start: first?.at ?? time)
         pendingTracks = dir
         reviewingReturn = true
         tracksOpen = true
@@ -400,6 +413,10 @@ import UniformTypeIdentifiers
     panel.allowsMultipleSelection = !document
     panel.allowedContentTypes =
       document ? [UTType(filenameExtension: "reel") ?? .data] : [.movie, .audio, .folder]
+    if !document && (useAgent || CodexRunner.hasLogin) {
+      panel.message =
+        "Use dedicated project folders. Codex includes project files and matching sidecars."
+    }
     panel.prompt = document ? "Open" : "Import"
     if panel.runModal() == .OK {
       if document, let path = panel.url { open(path) } else { add(panel.urls, new: new) }
@@ -432,6 +449,11 @@ import UniformTypeIdentifiers
     run("Preparing files") { [self] in
       let (items, skipped) = try await Movie.scan(files)
       let fresh = new || project == nil
+      if !fresh && items.isEmpty && useAgent {
+        try await collectProjectFiles(files, media: [])
+        answer = "Added to Project files."
+        return
+      }
       var c = fresh ? Cut() : cut
       let placement =
         fresh || c.clips.isEmpty
@@ -464,7 +486,8 @@ import UniformTypeIdentifiers
         append(c)
         setMovie(m, cut: c, at: placement ?? time)
       }
-      if !skipped.isEmpty {
+      try await collectProjectFiles(files, media: items)
+      if !useAgent && !skipped.isEmpty {
         problem =
           "Couldn’t import the following files.\n"
           + skipped.joined(separator: "\n")
@@ -665,7 +688,7 @@ import UniformTypeIdentifiers
   func compose(_ text: String) {
     guard canEdit else { return }
     command = text
-    if !ready { sheet = .settings } else { focusInput.toggle() }
+    if !useAgent && !ready { sheet = .settings } else { focusInput.toggle() }
   }
   func submit(session: URLSession = OpenAITransport.shared) {
     guard canEdit, !cut.clips.isEmpty, hasMessage, let movie else { return }
@@ -677,7 +700,7 @@ import UniformTypeIdentifiers
       ? "Apply every selected note at its exact time. If any change is impossible, explain which one and make no changes. Respond in the language of the notes."
       : input.isEmpty
         ? "Describe the attached visual references without changing the timeline." : input
-    guard ready else {
+    guard useAgent || ready else {
       sheet = .settings
       return
     }
@@ -689,8 +712,18 @@ import UniformTypeIdentifiers
     let context = input.isEmpty ? [] : history
     let label =
       notesOnly ? notes.map { $0.timeLabel + "  " + $0.text }.joined(separator: " · ") : q
+    let agent =
+      useAgent
+      ? project.map {
+        AgentEdit(
+          project: $0, movie: movie, time: t, notes: notes, references: attachments,
+          sources: agentSources, question: notesOnly ? "Apply the selected notes. " + label : q,
+          history: context,
+          model: account?.selected?.slug ?? PlanModel.astra)
+      } : nil
     let request = EditRequest(
-      prompt: label, model: aiName, notes: notes, version: (project?.active ?? 0) + 1,
+      prompt: label, model: agent.map { "Codex · " + $0.model } ?? aiName, notes: notes,
+      version: (project?.active ?? 0) + 1,
       files: attachments.map { $0.name + " · " + $0.label })
     activity = [request] + activity.prefix(29)
     let report: Report = { [weak self] event in
@@ -701,8 +734,12 @@ import UniformTypeIdentifiers
     }
     answer = ""
     annotating = false
-    run("Requesting edits from " + aiName) { [self] in
+    run("Requesting edits from " + request.model) { [self] in
       do {
+        if let agent {
+          try await runAgent(agent, report: report)
+          return
+        }
         let connection = try await self.connection()
         let output = try await VisualEngine.run(
           connection: connection, prompt: q, cut: c, notes: notes, notesOnly: notesOnly, at: t,
@@ -774,6 +811,61 @@ import UniformTypeIdentifiers
       }
     }
   }
+  private func runAgent(_ edit: AgentEdit, report: @escaping Report) async throws {
+    guard let agentExecutable else {
+      throw Problem(
+        "Install the Codex CLI, run ‘codex login’ and reopen Reel, or switch off Codex to use the built-in tools."
+      )
+    }
+    pause()
+    let shared: SharedWorkspace?
+    let job: URL
+    if let file = url {
+      report(.phase(.copying))
+      let workspace = try await prepareProject(edit.project, file: file)
+      try await workspace.findDesktopChat(using: agentExecutable)
+      shared = workspace
+      job = try workspace.makeSession()
+    } else {
+      shared = nil
+      job = URL.applicationSupportDirectory.appendingPathComponent(
+        "Reel/Jobs/" + UUID().uuidString, isDirectory: true)
+      try FileManager.default.createDirectory(
+        at: job, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    }
+    defer { if shared == nil { try? FileManager.default.removeItem(at: job) } }
+    let reply = try await edit.execute(
+      in: job, executable: agentExecutable, shared: shared, report: report)
+    try Task.checkCancellation()
+    guard edit.project.cut.id == cut.id else {
+      throw Problem("The timeline changed during this edit.")
+    }
+    let result = job.appendingPathComponent("Tracks.json")
+    let delivered = FileManager.default.fileExists(atPath: result.path)
+    if delivered {
+      report(.phase(.checking))
+      try await reviewReturn(result)
+      reviewingReturn = false
+      if let at = edit.notes.first?.at ?? proposal?.layers.last?.at { seek(at) }
+      command = ""
+      references = []
+      includeFrames = false
+    }
+    if !delivered {
+      command = ""
+      references = []
+      includeFrames = false
+    }
+    // Codex owns this conversation. Don't leak project replies into built-in requests.
+    history = []
+    answer =
+      reply.isEmpty
+      ? (delivered ? "Review the new tracks before applying." : "Codex returned no changes.")
+      : reply
+    report(.text(answer))
+    report(.phase(delivered ? .proposed : .answered))
+  }
+
   func export(review: Bool = false, options: ExportOptions = .init()) {
     guard canEdit, !cut.clips.isEmpty, let p = project, let movie else { return }
     let panel = NSSavePanel()

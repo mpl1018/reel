@@ -91,7 +91,9 @@ enum SceneRender {
   }
   // Called off the main actor only after Blender has finished writing the PNG.
   static func thumbnail(in dir: URL, frame: Int) -> CGImage? {
-    let path = dir.appendingPathComponent(String(format: "%03d.png", frame))
+    thumbnail(file: dir.appendingPathComponent(String(format: "%03d.png", frame)))
+  }
+  static func thumbnail(file path: URL) -> CGImage? {
     guard let source = CGImageSourceCreateWithURL(path as CFURL, nil) else { return nil }
     return CGImageSourceCreateThumbnailAtIndex(
       source, 0,

@@ -13,6 +13,7 @@ struct Reference: Identifiable {
   let duration: Double?
   let samples: [Sample]
   let thumbnail: CGImage
+  var original: URL?
 
   var label: String {
     if duration == nil { return "Photo" }
@@ -27,7 +28,9 @@ struct Reference: Identifiable {
     }
     CGImageDestinationAddImage(
       dest, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
-    guard CGImageDestinationFinalize(dest) else { throw Problem("Couldn’t prepare the attachment.") }
+    guard CGImageDestinationFinalize(dest) else {
+      throw Problem("Couldn’t prepare the attachment.")
+    }
     return data as Data
   }
   static let allowedTypes: [UTType] = [.jpeg, .png, .heic, .heif, .tiff, .gif, .webP, .bmp, .movie]
@@ -52,7 +55,7 @@ struct Reference: Identifiable {
       else { throw Problem("Couldn’t read this photo. Try a JPEG or PNG.") }
       return Reference(
         name: url.lastPathComponent, duration: nil,
-        samples: [Sample(time: nil, jpeg: try jpeg(image))], thumbnail: image)
+        samples: [Sample(time: nil, jpeg: try jpeg(image))], thumbnail: image, original: url)
     }
     let asset = AVURLAsset(url: url)
     guard let track = try await asset.loadTracks(withMediaType: .video).first else {
@@ -79,7 +82,8 @@ struct Reference: Identifiable {
       samples.append(Sample(time: t, jpeg: try jpeg(frame.image)))
     }
     guard let thumb else { throw Problem("Couldn’t read this video.") }
-    return Reference(name: url.lastPathComponent, duration: d, samples: samples, thumbnail: thumb)
+    return Reference(
+      name: url.lastPathComponent, duration: d, samples: samples, thumbnail: thumb, original: url)
   }
 }
 
@@ -94,6 +98,20 @@ extension Studio {
   }
   func attach(_ urls: [URL]) {
     guard canEdit, !urls.isEmpty else { return }
+    if useAgent
+      && urls.contains(where: { file in
+        guard let type = UTType(filenameExtension: file.pathExtension) else { return true }
+        return !Reference.allowedTypes.contains { type.conforms(to: $0) }
+      })
+    {
+      guard let project, let url else { return }
+      run("Adding project files") { [self] in
+        let workspace = try await prepareProject(project, file: url)
+        try await workspace.addFiles(urls)
+        answer = "Added to Project files · " + urls.map(\.lastPathComponent).joined(separator: ", ")
+      }
+      return
+    }
     guard urls.count + references.count <= 6 else {
       problem = "Attach up to six files per message."
       return

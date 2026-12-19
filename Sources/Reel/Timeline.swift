@@ -357,7 +357,7 @@ struct Timeline: View {
             }.disabled(!s.canEdit).help("Show or hide video")
           }
           Menu {
-            if row.artwork?.renderer == "blender" {
+            if row.artwork?.renderer == "blender" || row.linkedScene == true {
               Button("Show Blender File") {
                 NSWorkspace.shared.activateFileViewerSelecting([
                   row.url.deletingPathExtension().appendingPathExtension("blend")

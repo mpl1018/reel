@@ -9,20 +9,27 @@ extension Handoff {
       var sourceIn: Double?
       var span: Double?
       var replace: UUID?
+      var scene: String?
     }
     let cutID: UUID
     let tracks: [Entry]
   }
 
-  static let trackInstructions = """
+  static let trackInstructions =
+    trackFormat + """
+
+      Open Return.reelback to preview. Tracks.json takes precedence over Result.mp4. For a flattened edit, use only Result.mp4.
+      """
+
+  static let trackFormat = """
 
     ## Editable tracks
 
-    To send independent music, voices, effects or transparent video layers back to Reel, put the new media directly beside Return.reelback. Write Tracks.json last, using the active cutID from Project.reel when available, otherwise from Context.json and only simple filenames. For example:
+    To send independent music, voices, effects or transparent video layers back to Reel, put the new media directly beside Tracks.json. Write Tracks.json last, using the active cutID from Project.reel when available, otherwise from Context.json and only simple filenames. For example:
 
         {"cutID":"<active cut UUID>","tracks":[{"file":"music.wav","at":0,"gain":0.5},{"file":"ship.mov","at":2.5}]}
 
-    Optional sourceIn and span are seconds. Gain is 0 to 1. Add "replace" with an existing extraTracks layer UUID to replace just that layer. Keep the underlying cut intact. Use unflattened audio stems and transparent MOV overlays. Open Return.reelback to preview. Tracks.json takes precedence over Result.mp4. For a flattened edit, use only Result.mp4.
+    Optional sourceIn and span are seconds. Gain is 0 to 1. Add "replace" with an existing extraTracks layer UUID to replace just that layer. Keep the underlying cut intact. Use unflattened audio stems and transparent MOV overlays.
     """
 
   // Untrusted return manifests describe media only. Never open a returned
@@ -37,7 +44,7 @@ extension Handoff {
     else { throw Problem("Invalid Tracks.json file.") }
     let list = try JSONDecoder().decode(TrackList.self, from: Data(contentsOf: manifest))
     guard list.cutID == cut.id else {
-      throw Problem("Switch to the version you shared with Codex and open Return.reelback again.")
+      throw Problem("These tracks belong to a different version. Switch back to that version to review them.")
     }
     guard (1...64).contains(list.tracks.count) else { throw Problem("Return 1 to 64 tracks.") }
     let dir = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -83,6 +90,21 @@ extension Handoff {
         var layer = LayerTrack(
           url: item.url, video: item.video, at: at, gain: gain,
           sourceIn: entry.sourceIn, span: entry.span)
+        if let scene = entry.scene {
+          guard item.video, !scene.hasPrefix("."), !scene.contains("/"), !scene.contains(":"),
+            !scene.contains("\\"), !scene.utf8.contains(0), scene.lowercased().hasSuffix(".blend")
+          else { throw Problem("Expected a Blender file next to the returned track.") }
+          let src = manifest.deletingLastPathComponent().appendingPathComponent(scene)
+          let values = try src.resourceValues(forKeys: [
+            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+          ])
+          guard values.isRegularFile == true, values.isSymbolicLink == false,
+            let size = values.fileSize, size > 0, size < 4_000_000_000
+          else { throw Problem("Invalid Blender scene.") }
+          let dest = item.url.deletingPathExtension().appendingPathExtension("blend")
+          try fm.copyItem(at: src, to: dest)
+          layer.linkedScene = true
+        }
         if let id = entry.replace {
           guard let k = cut.layers.firstIndex(where: { $0.id == id }),
             cut.layers[k].video == item.video, replaced.insert(id).inserted

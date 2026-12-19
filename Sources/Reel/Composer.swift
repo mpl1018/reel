@@ -82,25 +82,63 @@ struct Composer: View {
         s.sheet = .settings
       } label: {
         HStack(spacing: 4) {
-          Text(s.aiName).fontWeight(.medium)
+          Text(s.useAgent ? (s.account?.selected?.display_name ?? "GPT-6.3-Astra") : s.aiName)
+            .fontWeight(.medium)
           Image(systemName: "chevron.down").font(.system(size: 9))
         }
-      }.buttonStyle(.plain).foregroundStyle(s.ready ? Color.primary : accent)
+      }.buttonStyle(.plain).foregroundStyle(s.ready || s.useAgent ? Color.primary : accent)
         .disabled(!s.canEdit)
-      if s.ready {
+      Toggle(
+        "Codex",
+        isOn: Binding(
+          get: { s.useAgent },
+          set: {
+            s.useAgent = $0
+            UserDefaults.standard.set($0, forKey: "reelUseCodex")
+          })
+      ).toggleStyle(.checkbox).disabled(!s.canEdit)
+        .help(
+          "Use your Codex CLI login. All versions, notes, attachments and full media are available in a shared working copy."
+        )
+      if s.useAgent {
+        Menu {
+          Button("Show Project Folder") { s.openProjectChat(finder: true) }
+          Button("Add Project Files…") { s.chooseAgentSources() }
+          if let workspace = s.sharedProject {
+            Divider()
+            Button("New Chat") {
+              workspace.resetChat()
+              s.history = []
+              s.answer = ""
+              s.activity = []
+            }
+            Button("Disconnect Folder") { s.disconnectWorkspace() }
+          }
+        } label: {
+          Label("Project files", systemImage: "folder")
+        }.menuStyle(.borderlessButton).fixedSize().disabled(!s.canEdit)
+      } else if s.ready {
         Text(s.usingKey ? "Paid API" : "ChatGPT plan")
         if s.onPlan && !s.usingKey { Link("Manage usage", destination: Studio.usageURL) }
       }
-      Toggle("Fast preview", isOn: $s.fastPreview)
-        .toggleStyle(.checkbox).disabled(!s.canEdit)
-        .help(
-          "Preview generated graphics and Blender scenes at half resolution. Render at full quality on approval."
-        )
+      if !s.useAgent {
+        Toggle("Fast preview", isOn: $s.fastPreview)
+          .toggleStyle(.checkbox).disabled(!s.canEdit)
+          .help(
+            "Preview generated graphics and Blender scenes at half resolution. Render at full quality on approval."
+          )
+      }
       Spacer(minLength: 4)
-      ViewThatFits(in: .horizontal) {
-        Text(s.contextLabel).fixedSize()
-        Text("Frames as needed")
-      }.help(s.contextLabel)
+      if s.useAgent {
+        Text("Full project").help(
+          "All versions, notes, library items, full media and attachments are available to Codex. Apply edits to save a new version."
+        )
+      } else {
+        ViewThatFits(in: .horizontal) {
+          Text(s.contextLabel).fixedSize()
+          Text("Frames as needed")
+        }.help(s.contextLabel)
+      }
       historyButton
     }.font(.caption).lineLimit(1).foregroundStyle(.secondary).padding(.horizontal, 4)
   }
@@ -209,6 +247,7 @@ struct Composer: View {
         Button("Attach Photos or Videos…", systemImage: "photo.on.rectangle") {
           s.chooseReferences()
         }
+        Button("Add Project Files…", systemImage: "folder.badge.plus") { s.chooseAgentSources() }
         Button("Add Note at Playhead", systemImage: "text.bubble") { s.annotate() }
         Button(
           s.selectedNotes.isEmpty

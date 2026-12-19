@@ -14,6 +14,7 @@ struct Handoff {
   let request: String
   let launch: Bool
   var fullProject = true
+  var sources: AgentSources?
 
   static var desktop: URL? {
     NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
@@ -85,6 +86,7 @@ struct Handoff {
       let movie = try await Movie.assemble(cut, options: ExportOptions())
       try Task.checkCancellation()
       try await movie.export(to: folder.appendingPathComponent("Edit.mp4"), progress: progress)
+      if fullProject { try sources?.stage(in: folder) }
       let chosen = fullProject ? notes : []
       let last = max(0, cut.duration - 1 / movie.fps)
       var times = [Double]()
@@ -194,12 +196,7 @@ extension Studio {
       defer { exportProgress = nil }
       var workspace: SharedWorkspace?
       if options.fullProject {
-        let previous = workspaceUpdates.removeValue(forKey: file)
-        previous?.cancel()
-        await previous?.value
-        try Task.checkCancellation()
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        workspace = try await SharedWorkspace.prepare(p, file: file, root: root)
+        workspace = try await prepareProject(p, file: file)
       }
       exportProgress = 0
       let session = try await options.write(
@@ -268,7 +265,7 @@ struct HandoffView: View {
       }.background(.white.opacity(0.06), in: .rect(cornerRadius: 9))
       Text(
         fullProject
-          ? "Reel keeps a copy of all versions, notes and media up to date."
+          ? "Includes all versions, notes, media and project files."
           : "Only the current video, reference frames and timing."
       )
       .font(.callout).foregroundStyle(.secondary)

@@ -209,7 +209,7 @@ struct ConnectionView: View {
         Divider()
         if s.ready {
           Text(
-            "Reel sends your message, timing information, selected notes, attachments and up to four previous messages. The AI can inspect up to 12 frames and the code for generated layers. To review an animation, it receives frames of the result. Each message can use up to four requests. Attached videos contribute up to six frames each. Audio stays on your Mac."
+            "With Codex off, Reel sends your message, timing information, selected notes, attachments and up to four previous messages. The AI can inspect up to 12 frames and the code for generated layers. To review an animation, it receives frames of the result. Each message can use up to four requests. Attached videos contribute up to six frames each. Audio stays on your Mac."
           ).font(.callout).foregroundStyle(.secondary)
           HStack {
             Spacer()

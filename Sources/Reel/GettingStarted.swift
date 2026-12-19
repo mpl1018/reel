@@ -38,11 +38,11 @@ struct GettingStarted: View {
       )
       step(
         "eye", "Choose what to share",
-        "In the editor, AI can inspect individual frames, selected notes and timeline details. It never receives the full video or audio."
+        "Codex works with a copy of the full project. Use + to add files or folders. Turn Codex off for built-in edits with selected notes and frames."
       )
       step(
-        "arrow.up.right", "Continue in ChatGPT",
-        "Open a working copy of the full project or just the current video. Review returned tracks before applying them."
+        "arrow.up.right", "Open in Codex",
+        "Continue the same chat on desktop. Review new tracks in Reel before applying them."
       )
       Text(
         BlenderLayer.installed

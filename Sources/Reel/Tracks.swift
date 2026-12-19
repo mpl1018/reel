@@ -10,6 +10,7 @@ struct LayerTrack: Identifiable, Codable, Equatable {
   var muted = false
   var hidden = false
   var artwork: Artwork?
+  var linkedScene: Bool?
   // Absolute source seconds, visible timeline seconds and source playback rate.
   var sourceIn: Double?
   var span: Double?
@@ -62,7 +63,12 @@ extension Studio {
     }
     guard canEdit else { return }
     let panel = NSOpenPanel()
-    panel.allowedContentTypes = [.movie, .audio, .folder]
+    if !useAgent {
+      panel.allowedContentTypes = [.movie, .audio, .folder]
+    } else {
+      panel.message =
+        "Import media or add project files. Use dedicated folders only. Codex gets a working copy of their contents."
+    }
     panel.canChooseDirectories = true
     panel.allowsMultipleSelection = true
     panel.prompt = "Import"
@@ -78,7 +84,10 @@ extension Studio {
       project?.library = items.map(\.url).filter { seen.insert($0).inserted } + existing
       libraryOpen = true
       save()
-      if !failed.isEmpty { problem = "Couldn’t import\n" + failed.joined(separator: "\n") }
+      try await collectProjectFiles(urls, media: items)
+      if !useAgent && !failed.isEmpty {
+        problem = "Couldn’t import\n" + failed.joined(separator: "\n")
+      }
     }
   }
   func addToTrack(_ item: MediaItem, overlay: Bool, at t: Double? = nil) {

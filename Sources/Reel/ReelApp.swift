@@ -13,6 +13,12 @@ let stroke = Color.white.opacity(0.095)
     Window("Reel", id: "main") {
       Content().environmentObject(studio).preferredColorScheme(.dark)
         .onOpenURL { studio.add([$0]) }
+        .task {
+          while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if !Task.isCancelled { studio.checkInbox() }
+          }
+        }
         .onAppear {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)
@@ -31,7 +37,7 @@ let stroke = Color.white.opacity(0.095)
         Button("Relink Media…") { studio.locateMedia() }.disabled(
           !studio.canOpenPalette || studio.project == nil)
         if studio.hasWorkspace {
-          Button("Stop Updating ChatGPT Folder") { studio.disconnectWorkspace() }
+          Button("Disconnect Codex Folder") { studio.disconnectWorkspace() }
             .disabled(!studio.canOpenPalette)
         }
         Button("Import…") { studio.importMedia() }.keyboardShortcut("i")
@@ -283,7 +289,8 @@ struct Home: View {
           }.padding(5).background(surface, in: .rect(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(stroke))
           if !s.recents.isEmpty {
-            Text("Recent Projects").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+            Text("Recent Projects").font(.system(size: 12, weight: .medium)).foregroundStyle(
+              .secondary)
             VStack(spacing: 1) {
               ForEach(s.recents.prefix(3), id: \.self) { u in
                 Button {

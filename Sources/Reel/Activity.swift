@@ -2,6 +2,8 @@ import CoreGraphics
 import Foundation
 
 enum WorkPhase: String {
+  case copying = "Preparing working copy"
+  case agent = "Codex is editing"
   case preparing = "Preparing message"
   case requesting = "Waiting for the model"
   case generating = "Generating response"

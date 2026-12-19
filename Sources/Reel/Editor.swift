@@ -71,14 +71,17 @@ struct Editor: View {
         !s.canOpenPalette)
       Divider().frame(height: 15).padding(.horizontal, 5)
       Button {
-        s.pause()
-        s.sheet = .handoff
+        s.openProjectChat()
       } label: {
-        Label("Continue in ChatGPT", systemImage: "arrow.up.right").font(
+        Label("Open in Codex", systemImage: "arrow.up.right").font(
           .system(size: 12, weight: .medium))
       }.buttonStyle(.plain).fixedSize().padding(.horizontal, 7).disabled(
         !s.canEdit || s.cut.clips.isEmpty)
       Menu {
+        Button("Share with ChatGPT…") {
+          s.pause()
+          s.sheet = .handoff
+        }
         Button("Export Video…") { s.sheet = .export }
         Button("Save Review with Notes…") { s.export(review: true) }.disabled(
           s.cut.notes.isEmpty)
@@ -193,7 +196,10 @@ struct Stage: View {
               x: min(x1, x2), y: min(y1, y2), width: abs(x1 - x2), height: abs(y1 - y2))
           }
         }.onEnded { v in
-          guard s.canEdit else { drawing = nil; return }
+          guard s.canEdit else {
+            drawing = nil
+            return
+          }
           if var r = drawing {
             if r.width < 0.015 || r.height < 0.015 {
               r = CGRect(
